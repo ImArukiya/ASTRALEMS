@@ -3,6 +3,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ASTRAL EMS – Hakemusportaali</title>
 <meta name="claude:search" content="Finnish-language job application portal for ASTRAL EMS, an emergency medical services department on a FiveM roleplay server. Applicants complete six sections (OOC details, IC character profile, training, motivation, scenario questions, interview), review their answers and submit. Dark charcoal interface with red accents; progress autosaves in the browser.">
+
+<!-- Discord / Open Graph link preview -->
+<meta property="og:type"        content="website">
+<meta property="og:site_name"   content="ASTRAL EMS">
+<meta property="og:title"       content="ASTRAL EMS – Rekrytointihakemus">
+<meta property="og:description" content="Hae ASTRAL EMS -ensihoitoyksikköön. Täytä hakemus, vastaa tilannekysymyksiin ja liity tiimiin.">
+<meta property="og:image"       content="https://astralems.github.io/ASTRALEMS/logo.webp">
+<meta property="og:image:alt"   content="ASTRAL EMS logo">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:url"         content="https://astralems.github.io/ASTRALEMS/">
+<meta name="theme-color"        content="#d71f2b">
+
+<!-- Twitter / X card (also read by Discord as fallback) -->
+<meta name="twitter:card"        content="summary">
+<meta name="twitter:title"       content="ASTRAL EMS – Rekrytointihakemus">
+<meta name="twitter:description" content="Hae ASTRAL EMS -ensihoitoyksikköön. Täytä hakemus, vastaa tilannekysymyksiin ja liity tiimiin.">
+<meta name="twitter:image"       content="https://astralems.github.io/ASTRALEMS/logo.webp">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0e0e10;--p1:#141417;--p2:#1a1a1e;--ln:#26262c;--l2:#383840;--tx:#f3f2ef;--mu:#8e8e98;--rd:#d71f2b;--rl:#ff5a64;--f:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--s:"Instrument Serif",Georgia,serif;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -222,9 +240,69 @@ function go(i){cur=Math.max(0,Math.min(S.length,i));save();render();window.scrol
 function next(){const s=S[cur],v=s.f.filter(vis);v.forEach(f=>{touched[f.k]=1;showErr(f)});const bad=v.find(f=>err(f));
  if(bad){const w=$('[data-f="'+bad.k+'"]');w.scrollIntoView({behavior:'smooth',block:'center'});const e=w.querySelector('input,textarea,button');e&&e.focus({preventScroll:true});toast('Tarkista korostetut kentät.');return}go(cur+1)}
 const payload=()=>({ref:'AEMS-'+Date.now().toString(36).toUpperCase().slice(-6),at:new Date().toISOString(),tier:tier(ans),elapsedMs:elapsedMs(),elapsed:formatElapsed(),answers:Object.fromEntries(S.flatMap(vf).map(f=>[f.k,ans[f.k]||''])),sections:S.map(s=>({id:s.n,title:s.t,tag:s.g,answers:vf(s).map(f=>({key:f.k,q:f.l,prompt:f.q||'',a:ans[f.k]||''}))}))});
-/* Discord webhook: yksi viesti per osio. Kenttäraja 1024 merkkiä, joten arvot typistetään. Täydellinen data on payload-oliossa. */
-async function send(p){if(!CFG.webhookUrl)return;
- for(const s of p.sections){const fields=s.answers.map(a=>({name:a.q.slice(0,80),value:(a.a||'–').slice(0,1000)}));if(s.id==='01')fields.unshift({name:'Hakemukseen käytetty aika',value:p.elapsed,inline:true},{name:'Kokemustaso',value:p.tier,inline:true});const r=await fetch(CFG.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'ASTRAL EMS Rekrytointi',embeds:[{title:`${p.ref} – ${s.title} [ ${s.tag} ]`,color:0xd71f2b,timestamp:p.at,fields}]})});if(!r.ok)throw new Error(r.status)}} 
+/* ===== DISCORD WEBHOOK ===== */
+/*
+ * Viestit: 1) yhteenveto-embed  2) yksi embed per osio
+ * Discord-rajat: max 10 embeddiä per viesti, max 25 kenttää per embed,
+ *                kenttäarvo max 1 024 merkkiä, embed-otsikko max 256 merkkiä.
+ */
+async function discordPost(body){
+  const r=await fetch(CFG.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(r.status);
+  // Discord rate-limits webhooks at 30 req/min; small delay avoids 429 on burst
+  await new Promise(res=>setTimeout(res,600));
+}
+
+function buildSummaryEmbed(p){
+  const dc=ans.dc||'–', nm=ans.nm||'–', age=ans.age||'–', ca=ans.ca||'–', nat=ans.nat||'–', tier_=p.tier;
+  const tierLabel={tulokas:'🟡 Tulokas',keskitaso:'🟠 Keskitaso',kokenut:'🟢 Kokenut'}[tier_]||tier_;
+  return{
+    title:'🚑  Uusi hakemus vastaanotettu',
+    description:`**Hakemustunnus:** \`${p.ref}\`\nHakemus on saapunut ja odottaa käsittelyä.`,
+    color:0xd71f2b,
+    timestamp:p.at,
+    thumbnail:{url:'https://astralems.github.io/ASTRALEMS/logo.webp'},
+    fields:[
+      {name:'Discord',value:dc,inline:true},
+      {name:'Hahmon nimi',value:nm,inline:true},
+      {name:'OOC ikä',value:String(age),inline:true},
+      {name:'Hahmon ikä',value:String(ca),inline:true},
+      {name:'Kansalaisuus',value:nat,inline:true},
+      {name:'Kokemustaso (Serious RP)',value:tierLabel,inline:true},
+      {name:'Täyttöaika',value:p.elapsed,inline:true},
+    ],
+    footer:{text:'ASTRAL EMS Rekrytointi  •  '+p.ref},
+  };
+}
+
+function buildSectionEmbed(s,p,isLast){
+  const tagLabel={'OOC':'[ OOC ]','IC':'[ IC ]','TARKISTUS':'[ TARKISTUS ]'}[s.tag]||s.tag;
+  const fields=s.answers
+    .filter(a=>a.a&&a.a.trim())
+    .slice(0,24) // max 25 fields; reserve last slot for footer field if needed
+    .map(a=>({
+      name:a.q.slice(0,80),
+      value:(a.a.trim().slice(0,1020)+(a.a.trim().length>1020?'…':''))||'–',
+    }));
+  if(!fields.length)fields.push({name:'(Ei vastauksia tässä osiossa)',value:'–'});
+  return{
+    title:`${s.id} / ${String(S.length).padStart(2,'0')}  ${s.title}  ${tagLabel}`,
+    color:s.tag==='IC'?0x5b2a8a:0x2a4a8a,
+    fields,
+    ...(isLast?{footer:{text:'Ref: '+p.ref+'  •  ASTRAL EMS Rekrytointi'},timestamp:p.at}:{}),
+  };
+}
+
+async function send(p){
+  if(!CFG.webhookUrl)return;
+  // Message 1: summary (standalone so it always appears at top)
+  await discordPost({username:'ASTRAL EMS Rekrytointi',avatar_url:'https://astralems.github.io/ASTRALEMS/logo.webp',embeds:[buildSummaryEmbed(p)]});
+  // Messages 2+: one per section (up to 6), each as its own webhook call
+  for(let i=0;i<p.sections.length;i++){
+    const s=p.sections[i];
+    await discordPost({username:'ASTRAL EMS Rekrytointi',avatar_url:'https://astralems.github.io/ASTRALEMS/logo.webp',embeds:[buildSectionEmbed(s,p,i===p.sections.length-1)]});
+  }
+}
 async function submit(){if(!ready())return;if(!await ask('Lähetetäänkö hakemus?','Lähetyksen jälkeen vastauksia ei voi enää muokata. Varmista, että kaikki tiedot ovat oikein.','Vahvista ja lähetä'))return;
  const b=$('#sub');b.disabled=true;b.textContent='Lähetetään…';
  try{const p=payload();await send(p);done=p;st.del(CFG.key);st.set(CFG.key+':sent',JSON.stringify({ref:p.ref,at:p.at}));render();window.scrollTo({top:0})}
